@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import AppLogo from '@/components/app-logo';
 import { Loader2 } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg {...props} viewBox="0 0 48 48">
@@ -20,6 +21,7 @@ const GoogleIcon = (props: React.SVGProps<SVGSVGElement>) => (
 export default function LoginPage() {
   const { user, loading, gapiInitialized, signIn } = useAuth();
   const router = useRouter();
+  const firebaseNotConfigured = !process.env.NEXT_PUBLIC_FIREBASE_API_KEY || !process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
   useEffect(() => {
     if (!loading && user) {
@@ -28,6 +30,7 @@ export default function LoginPage() {
   }, [user, loading, router]);
 
   const handleSignIn = async () => {
+    if (firebaseNotConfigured) return;
     try {
       await signIn();
     } catch (error) {
@@ -49,24 +52,35 @@ export default function LoginPage() {
           <CardDescription>Sign in to continue to your diary</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button 
-            onClick={handleSignIn} 
-            className="w-full" 
-            disabled={isSigningIn || !gapiInitialized}
-          >
-            {isSigningIn ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <GoogleIcon className="mr-2 h-5 w-5" />
-            )}
-            {isSigningIn ? 'Signing in...' : 'Sign in with Google'}
-          </Button>
-           {!gapiInitialized && !isSigningIn && (
-            <div className="text-center text-sm text-muted-foreground mt-4 flex items-center justify-center">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                <span>Initializing...</span>
-            </div>
-           )}
+          {firebaseNotConfigured ? (
+            <Alert variant="destructive">
+              <AlertTitle>Configuration Error</AlertTitle>
+              <AlertDescription>
+                Firebase or Google Client ID is not configured. Please add the necessary credentials to your <code>.env.local</code> file.
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <>
+              <Button 
+                onClick={handleSignIn} 
+                className="w-full" 
+                disabled={isSigningIn || !gapiInitialized}
+              >
+                {isSigningIn ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <GoogleIcon className="mr-2 h-5 w-5" />
+                )}
+                {isSigningIn ? 'Signing in...' : 'Sign in with Google'}
+              </Button>
+              {!gapiInitialized && !isSigningIn && (
+                <div className="text-center text-sm text-muted-foreground mt-4 flex items-center justify-center">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <span>Initializing...</span>
+                </div>
+              )}
+            </>
+          )}
         </CardContent>
       </Card>
     </div>

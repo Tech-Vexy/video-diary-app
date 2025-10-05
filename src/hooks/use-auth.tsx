@@ -1,9 +1,10 @@
+
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { auth, appInitialized } from '@/lib/firebase';
 import type { AuthContextType, AuthUser } from '@/lib/types';
 import { useToast } from './use-toast';
 import Script from 'next/script';
@@ -32,7 +33,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const { toast } = useToast();
   
   const initializeGapiClient = useCallback(async () => {
-    if (gapiInitialized || !window.gapi) return;
+    if (gapiInitialized || !window.gapi || !appInitialized) return;
     try {
         if (!GOOGLE_CLIENT_ID || !GOOGLE_API_KEY) {
             console.error("Missing Google API credentials in .env.local");
@@ -65,15 +66,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [toast, gapiInitialized]);
 
   useEffect(() => {
-    if (scriptLoaded) {
+    if (scriptLoaded && appInitialized) {
       initializeGapiClient();
     }
   }, [scriptLoaded, initializeGapiClient]);
   
   useEffect(() => {
+    if (!appInitialized) {
+      setLoading(false);
+      if (pathname.startsWith('/dashboard')) {
+        router.push('/login');
+      }
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
-        // Now that we have a user, ensure gapi is initialized before setting the user.
         if (!gapiInitialized) {
           await initializeGapiClient();
         }
@@ -91,6 +98,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   
 
   const signIn = async () => {
+    if (!appInitialized) {
+        toast({ variant: 'destructive', title: 'Configuration Error', description: 'Firebase is not configured. Please add credentials to .env.local.' });
+        return;
+    }
     if (!gapiInitialized) {
         toast({ variant: 'destructive', title: 'Google Services not ready', description: 'Please wait a moment and try again.' });
         return;
@@ -106,7 +117,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const tokenClient = window.google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
         scope: SCOPES,
-        callback: '', // The callback is handled by the popup
+        callback: '', 
       });
       tokenClient.requestAccessToken({ prompt: '' });
 
@@ -120,6 +131,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const signOut = async () => {
+    if (!appInitialized) return;
     try {
       await firebaseSignOut(auth);
       if (window.gapi && window.gapi.auth2) {
