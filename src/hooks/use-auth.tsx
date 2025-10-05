@@ -1,12 +1,19 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import type { AuthContextType, AuthUser } from '@/lib/types';
-import { gapi } from 'gapi-script';
 import { useToast } from './use-toast';
+import Script from 'next/script';
+
+declare global {
+  interface Window {
+    gapi: any;
+    google: any;
+  }
+}
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -19,62 +26,90 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [gapiInitialized, setGapiInitialized] = useState(false);
+  const [scriptLoaded, setScriptLoaded] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
-
-  useEffect(() => {
-    const handleGapiLoad = () => {
-      gapi.load('client:auth2', initializeGapiClient);
-    };
-    
-    const initializeGapiClient = async () => {
-      try {
+  
+  const initializeGapiClient = useCallback(async () => {
+    if (gapiInitialized || !window.gapi) return;
+    try {
         if (!GOOGLE_CLIENT_ID || !GOOGLE_API_KEY) {
             console.error("Missing Google API credentials in .env.local");
             toast({ variant: 'destructive', title: 'Configuration Error', description: 'Google API credentials are not configured.' });
             return;
         }
 
-        await gapi.client.init({
+        await new Promise<void>((resolve, reject) => {
+            window.gapi.load('client:auth2', {
+              callback: resolve,
+              onerror: reject,
+              timeout: 5000, 
+              ontimeout: reject,
+            });
+        });
+
+        await window.gapi.client.init({
           apiKey: GOOGLE_API_KEY,
           clientId: GOOGLE_CLIENT_ID,
           discoveryDocs: DISCOVERY_DOCS,
           scope: SCOPES,
         });
+        
         setGapiInitialized(true);
-      } catch (error) {
-        console.error('Error initializing GAPI client', error);
-        toast({ variant: 'destructive', title: 'Initialization Error', description: 'Could not initialize Google services.' });
-      }
-    };
-    
-    handleGapiLoad();
-  }, [toast]);
+
+    } catch (error) {
+      console.error('Error initializing GAPI client', error);
+      toast({ variant: 'destructive', title: 'Initialization Error', description: 'Could not initialize Google services.' });
+    }
+  }, [toast, gapiInitialized]);
+
+  useEffect(() => {
+    if (scriptLoaded) {
+      initializeGapiClient();
+    }
+  }, [scriptLoaded, initializeGapiClient]);
   
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        // Now that we have a user, ensure gapi is initialized before setting the user.
+        if (!gapiInitialized) {
+          await initializeGapiClient();
+        }
+        setUser(firebaseUser);
+      } else {
+        setUser(null);
+      }
       setLoading(false);
-      if (!user && pathname.startsWith('/dashboard')) {
+      if (!firebaseUser && pathname.startsWith('/dashboard')) {
         router.push('/login');
       }
     });
     return () => unsubscribe();
-  }, [router, pathname]);
+  }, [router, pathname, gapiInitialized, initializeGapiClient]);
   
 
   const signIn = async () => {
+    if (!gapiInitialized) {
+        toast({ variant: 'destructive', title: 'Google Services not ready', description: 'Please wait a moment and try again.' });
+        return;
+    }
+
     setLoading(true);
     const provider = new GoogleAuthProvider();
     provider.addScope(SCOPES);
     try {
       const result = await signInWithPopup(auth, provider);
       setUser(result.user);
-      const tokenClient = gapi.client.getToken();
-      if (tokenClient) {
-          // You might need to handle token refresh logic here
-      }
+      
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: SCOPES,
+        callback: '', // The callback is handled by the popup
+      });
+      tokenClient.requestAccessToken({ prompt: '' });
+
       router.push('/dashboard');
     } catch (error) {
       console.error("Authentication error:", error);
@@ -87,9 +122,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const signOut = async () => {
     try {
       await firebaseSignOut(auth);
-      const auth2 = gapi.auth2.getAuthInstance();
-      if (auth2 != null) {
-        await auth2.signOut();
+      if (window.gapi && window.gapi.auth2) {
+        const auth2 = window.gapi.auth2.getAuthInstance();
+        if (auth2 != null) {
+          await auth2.signOut();
+        }
       }
       setUser(null);
       router.push('/login');
@@ -101,6 +138,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <AuthContext.Provider value={{ user, loading, gapiInitialized, signIn, signOut }}>
+      <Script src="https://apis.google.com/js/api.js" onLoad={() => setScriptLoaded(true)} async defer />
+      <Script src="https://accounts.google.com/gsi/client" async defer />
       {children}
     </AuthContext.Provider>
   );

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Toaster } from "@/components/ui/toaster";
 import './globals.css';
 import { AuthProvider } from '@/hooks/use-auth';
+import GapiLoader from '@/components/GapiLoader';
 
 export const metadata: Metadata = {
   title: 'Video Diary Pro',

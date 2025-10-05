@@ -5,14 +5,13 @@ import { format, isSameDay } from 'date-fns';
 import type { VideoEntry } from '@/lib/types';
 import { useToast } from './use-toast';
 import { useAuth } from './use-auth';
-import { gapi } from 'gapi-script';
 
 const DIARY_METADATA_KEY = 'videoDiaryEntries_metadata';
 const APP_FOLDER_NAME = 'Video Diary Pro';
 
 async function getOrCreateAppFolder(): Promise<string> {
-    await gapi.client.load('drive', 'v3');
-    const response = await gapi.client.drive.files.list({
+    await window.gapi.client.load('drive', 'v3');
+    const response = await window.gapi.client.drive.files.list({
         q: `mimeType='application/vnd.google-apps.folder' and name='${APP_FOLDER_NAME}' and trashed=false`,
         fields: 'files(id)',
     });
@@ -24,7 +23,7 @@ async function getOrCreateAppFolder(): Promise<string> {
             name: APP_FOLDER_NAME,
             mimeType: 'application/vnd.google-apps.folder',
         };
-        const response = await gapi.client.drive.files.create({
+        const response = await window.gapi.client.drive.files.create({
             resource: fileMetadata,
             fields: 'id',
         });
@@ -78,7 +77,7 @@ export function useVideoDiary() {
     };
 
     const addEntry = async (videoBlob: Blob, entryDate: Date) => {
-        if (!gapi.client.drive) {
+        if (!window.gapi?.client?.drive) {
             toast({ variant: 'destructive', title: 'Google Drive not ready' });
             return;
         }
@@ -106,11 +105,10 @@ export function useVideoDiary() {
             form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
             form.append('file', videoBlob);
             
-            const uploadResponse = await gapi.client.request({
+            const uploadResponse = await window.gapi.client.request({
                 path: '/upload/drive/v3/files',
                 method: 'POST',
                 params: { uploadType: 'multipart' },
-                headers: { 'Content-Type': `multipart/related; boundary=${form.toString().split('----')[1]}`},
                 body: form
             });
 
@@ -147,12 +145,18 @@ export function useVideoDiary() {
 
     const getVideoUrl = async (fileId: string): Promise<string | null> => {
         try {
-            const response = await gapi.client.drive.files.get({
-                fileId: fileId,
-                alt: 'media'
+            const accessToken = window.gapi.auth.getToken().access_token;
+            const response = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+                headers: {
+                    'Authorization': `Bearer ${accessToken}`
+                }
             });
 
-            const blob = new Blob([response.body], { type: 'video/webm' });
+            if (!response.ok) {
+                throw new Error('Failed to fetch video');
+            }
+
+            const blob = await response.blob();
             return URL.createObjectURL(blob);
         } catch (error) {
             console.error("Error fetching video from Google Drive", error);
