@@ -43,9 +43,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         await new Promise<void>((resolve, reject) => {
             window.gapi.load('client:auth2', {
               callback: resolve,
-              onerror: reject,
+              onerror: () => reject(new Error('Failed to load GAPI client.')),
               timeout: 5000, 
-              ontimeout: reject,
+              ontimeout: () => reject(new Error('GAPI client load timed out.')),
             });
         });
 
@@ -58,8 +58,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         
         setGapiInitialized(true);
 
-    } catch (error) {
-      console.error('Error initializing GAPI client', error);
+    } catch (error: any) {
+      console.error('Error initializing GAPI client', error.message || error);
       toast({ variant: 'destructive', title: 'Initialization Error', description: 'Could not initialize Google services.' });
     }
   }, [toast, gapiInitialized]);
