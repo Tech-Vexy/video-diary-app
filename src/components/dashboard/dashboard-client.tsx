@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { format, isSameDay } from 'date-fns';
 import { useVideoDiary } from '@/hooks/use-video-diary';
 import DiaryCalendar from './diary-calendar';
@@ -12,7 +12,7 @@ import VideoRecorder from '@/components/video/video-recorder';
 import { PlusCircle, Video } from 'lucide-react';
 
 export default function DashboardClient() {
-  const { entries, addEntry, getEntryForDate } = useVideoDiary();
+  const { entries, addEntry, getEntryForDate, getVideoUrl, initialized } = useVideoDiary();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [isRecording, setIsRecording] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
@@ -29,10 +29,21 @@ export default function DashboardClient() {
     setIsRecording(false);
   };
 
-  const handlePlay = (videoUrl: string) => {
-    setViewingUrl(videoUrl);
-    setIsViewing(true);
+  const handlePlay = async (videoId: string) => {
+    const url = await getVideoUrl(videoId);
+    if (url) {
+      setViewingUrl(url);
+      setIsViewing(true);
+    }
   };
+
+  if (!initialized) {
+      return (
+          <div className="flex items-center justify-center h-full">
+              <p>Initializing Video Diary...</p>
+          </div>
+      );
+  }
   
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
@@ -110,7 +121,7 @@ export default function DashboardClient() {
             <DialogTitle>Viewing Entry</DialogTitle>
           </DialogHeader>
           {viewingUrl && (
-            <video src={viewingUrl} controls autoPlay className="w-full rounded-md" />
+            <video src={viewingUrl} controls autoPlay className="w-full rounded-md" onEnded={() => URL.revokeObjectURL(viewingUrl)} />
           )}
         </DialogContent>
       </Dialog>

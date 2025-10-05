@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { CheckCircle, Clapperboard, Cloud, Bell, Shield } from 'lucide-react';
+import { Clapperboard, Cloud, Bell, Shield } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 
@@ -40,7 +40,7 @@ export default function LandingPage() {
           <h1 className="text-xl font-bold text-foreground">Video Diary Pro</h1>
         </div>
         <Button asChild>
-          <Link href="/dashboard">Get Started</Link>
+          <Link href="/login">Get Started</Link>
         </Button>
       </header>
 
@@ -54,7 +54,7 @@ export default function LandingPage() {
               Video Diary Pro helps you create a visual timeline of your life. Record your thoughts, celebrate milestones, and watch your story unfold.
             </p>
             <Button size="lg" className="bg-accent text-accent-foreground hover:bg-accent/90" asChild>
-              <Link href="/dashboard">Start Your Diary Today</Link>
+              <Link href="/login">Start Your Diary Today</Link>
             </Button>
           </div>
         </section>
